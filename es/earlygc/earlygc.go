@@ -10,13 +10,21 @@
 // path that sorts ahead of theirs.
 //
 // A program which can afford the memory sets the percentage back once it runs.
+//
+// It also turns off Go's sampling of allocations, which rclone's debug server
+// would switch on and which keeps a table the extension has no use for. That
+// leaves the server's heap profile empty.
 package earlygc
 
-import "runtime/debug"
+import (
+	"runtime"
+	"runtime/debug"
+)
 
 // Percent is the collector setting in force during initialisation.
 const Percent = 10
 
 func init() {
+	runtime.MemProfileRate = 0
 	debug.SetGCPercent(Percent)
 }

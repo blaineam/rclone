@@ -13,8 +13,9 @@ package filen
 //     does so at once, as does every listing, each on a connection of its own.
 //
 // So such a process reads listings one entry at a time, keeps only what it was
-// asked for, and downloads through one buffer per reader. Listings and chunks
-// are requested one at a time.
+// asked for, and downloads through one buffer per reader, in a mapped file so
+// that it doesn't count against the limit. Listings and chunks are requested
+// one at a time.
 
 import (
 	"context"
@@ -142,7 +143,9 @@ func (a *account) lowMemDo(ctx context.Context, method, url string, body io.Read
 	request.Header.Set("Content-Type", "application/json")
 	httpClient := a.lowMemClient
 	if httpClient == nil {
-		httpClient = fshttp.NewClient(ctx)
+		// not fshttp.NewClient, which brings a pool of connections of its own:
+		// each request would open one and leave it open
+		httpClient = &http.Client{Transport: fshttp.NewTransport(ctx)}
 	}
 	response, err := httpClient.Do(request)
 	if err != nil {
@@ -436,6 +439,7 @@ type lowMemReader struct {
 	file        *types.File
 	hasher      hash.Hash
 	buffer      []byte
+	freeBuffer  func()
 	chunk       []byte // what is left to hand over, inside buffer
 	releaseSlot func() // gives back requestSlot, while this reader has it
 	offset      int64
@@ -495,7 +499,7 @@ func (r *lowMemReader) fetch(index int64) (plain []byte, err error) {
 	if r.buffer == nil {
 		// no bigger than the file needs; the spare byte shows a long reply
 		size := min(int64(encryptedChunkSize), r.file.Size+encryptedChunkSize-sdk.ChunkSize)
-		r.buffer = make([]byte, size+1)
+		r.buffer, r.freeBuffer = newChunkBuffer(int(size + 1))
 	}
 	n, err := io.ReadFull(response.Body, r.buffer)
 	switch {
@@ -570,6 +574,10 @@ func (r *lowMemReader) Close() error {
 	}
 	r.closed = true
 	r.chunk, r.buffer = nil, nil
+	if r.freeBuffer != nil {
+		r.freeBuffer()
+		r.freeBuffer = nil
+	}
 	r.release()
 	if r.checkSum && r.read == r.file.Size && r.file.Hash != "" {
 		if sum := hex.EncodeToString(r.hasher.Sum(nil)); sum != r.file.Hash {
