@@ -95,6 +95,31 @@ func onlyCherryPicks(base, file string) bool {
 	return len(commits) > 0
 }
 
+// cherryPickedLines returns the lines of file that a commit cherry-picked from
+// upstream last wrote, so that in a file the fork also changed, upstream's
+// lines are not counted as the fork's.
+func cherryPickedLines(file string) map[int]bool {
+	picked := map[string]bool{}
+	result := map[int]bool{}
+	header := regexp.MustCompile(`^([0-9a-f]{40}) \d+ (\d+)`)
+	for _, line := range strings.Split(git("blame", "--porcelain", "HEAD", "--", file), "\n") {
+		m := header.FindStringSubmatch(line)
+		if m == nil {
+			continue
+		}
+		cherry, known := picked[m[1]]
+		if !known {
+			cherry = strings.Contains(git("log", "-1", "--format=%B", m[1]), "(cherry picked from commit ")
+			picked[m[1]] = cherry
+		}
+		if cherry {
+			n, _ := strconv.Atoi(m[2])
+			result[n] = true
+		}
+	}
+	return result
+}
+
 // changedLines returns the new-side line numbers a diff touches. A pure
 // deletion marks the line it happened at, so the enclosing function counts.
 func changedLines(base, file string) []int {
@@ -184,8 +209,11 @@ func gen(args []string) {
 			os.Exit(1)
 		}
 		touched := map[int]bool{}
+		upstream := cherryPickedLines(file)
 		for _, n := range changedLines(*base, file) {
-			touched[n] = true
+			if !upstream[n] {
+				touched[n] = true
+			}
 		}
 		var spans []span
 		for _, d := range af.Decls {

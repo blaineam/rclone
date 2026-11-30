@@ -132,3 +132,22 @@ func TestSavedSessionsOnlyNeverSignsIn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, crypto.FileEncryptionVersion(3), f.FileEncryptionVersion)
 }
+
+func TestASessionThatCannotBeRestoredInFullIsNotUsed(t *testing.T) {
+	useTempCache(t, "device secret")
+	for name, blob := range map[string][]byte{
+		"empty":               {},
+		"versions only":       {2},
+		"no file version":     {0, 2, 1, 2, 3},
+		"no metadata version": {2, 0, 1, 2, 3},
+		"not a session":       {2, 2, 1, 2, 3},
+	} {
+		require.NoError(t, scryptcache.SaveSealed(sessionKind, name, blob))
+		_, ok := loadSession(name)
+		assert.False(t, ok, name)
+	}
+}
+
+func TestSavingNeedsTheCache(t *testing.T) {
+	assert.Error(t, saveSession("id", testAccount(t, 2)))
+}
