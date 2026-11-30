@@ -1,7 +1,7 @@
 # Enter Space fork coverage include list — GENERATED, do not edit.
 # Regenerate after every upstream merge: bin/es-fork-coverage.sh --regen
 # base v1.76.0 e982ff36668f5130d94b4f70409babb3d964df42
-# head a6a47a921f3623052f09965327ab84d98253e2ca
+# head ffa27186dddb1b556536c6aa4cbf777f46657f12
 # <file> <from>-<to> <func> | <file> * (fork-added, whole file)
 backend/archive/archive.go 656-665 (*Fs).OpenRangeWriter
 backend/azurefiles/azurefiles.go 1000-1010 (*Fs).OpenRangeWriter
