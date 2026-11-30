@@ -1,7 +1,7 @@
 # Enter Space fork coverage include list — GENERATED, do not edit.
 # Regenerate after every upstream merge: bin/es-fork-coverage.sh --regen
 # base v1.76.0 e982ff36668f5130d94b4f70409babb3d964df42
-# head ffa27186dddb1b556536c6aa4cbf777f46657f12
+# head 3b9e2eb621cf211fccc6ec99436ca103e56500d9
 # <file> <from>-<to> <func> | <file> * (fork-added, whole file)
 backend/archive/archive.go 656-665 (*Fs).OpenRangeWriter
 backend/azurefiles/azurefiles.go 1000-1010 (*Fs).OpenRangeWriter
@@ -13,7 +13,12 @@ backend/crypt/cipher.go 232-256 (*Cipher).Key
 backend/drime/drime.go 290-315 (*Fs).readMetaDataForPath
 backend/drime/drime.go 464-476 (*Fs).FindLeaf
 backend/dropbox/dropbox.go 1465-1562 (*Fs).PublicLink
-# skipped backend/filen/filen.go: changed only by upstream cherry-picks
+backend/filen/filen.go 110-186 NewFs
+backend/filen/filen.go 393-474 (*chunkWriter).WriteChunk
+backend/filen/filen.go 845-873 (*Fs).Move
+backend/filen/filen.go 996-1049 (*Fs).DirMove
+backend/filen/filen.go 1053-1070 (*Fs).dirMoveEntireDir
+backend/filen/session.go *
 backend/hasher/hasher.go 310-323 (*Fs).OpenRangeWriter
 backend/hasher/hasher.go 333-339 (*rangeWriter).Close
 backend/hidrive/range_writer.go *
@@ -88,6 +93,7 @@ lib/dircache/dircache.go 179-206 (*DirCache).FlushDir
 lib/dircache/dircache.go 246-314 (*DirCache)._findDir
 lib/oauthutil/enterspace_mobile.go *
 lib/scryptcache/scrypt.go *
+lib/scryptcache/sealed.go *
 # skipped librclone/gomobile/cpu_ios_stub.go: build constraints exclude this host
 librclone/gomobile/gomobile.go 32-34 Initialize
 librclone/gomobile/gomobile.go 38-40 Finalize
