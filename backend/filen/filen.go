@@ -140,7 +140,7 @@ func NewFs(ctx context.Context, name, root string, m configmap.Mapper) (fs.Fs, e
 			return nil, err
 		}
 	} else {
-		filen, err = sdk.NewWithAPIKey(ctx, opt.Email, password, apiKey)
+		filen, err = connect(ctx, opt.Email, password, apiKey)
 		if err != nil {
 			return nil, err
 		}
