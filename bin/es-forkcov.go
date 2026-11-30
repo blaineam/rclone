@@ -75,6 +75,17 @@ func git(args ...string) string {
 
 var hunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
 
+// inNestedModule reports whether a directory between file and the top of the
+// repository has a go.mod, which puts it outside what these tests can cover.
+func inNestedModule(file string) bool {
+	for dir := filepath.Dir(file); dir != "."; dir = filepath.Dir(dir) {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // onlyCherryPicks reports whether everything that sets file apart from base
 // came from commits marked by `git cherry-pick -x`. The fork only cherry-picks
 // from upstream, so such a file holds no change of the fork's own. It walks
@@ -191,6 +202,10 @@ func gen(args []string) {
 		}
 		if status == "M" && onlyCherryPicks(*base, file) {
 			entries = append(entries, entry{file: file, note: "changed only by upstream cherry-picks"})
+			continue
+		}
+		if inNestedModule(file) {
+			entries = append(entries, entry{file: file, note: "in a module of its own"})
 			continue
 		}
 		ok, err := build.Default.MatchFile(filepath.Dir(file), filepath.Base(file))

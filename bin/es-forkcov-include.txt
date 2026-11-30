@@ -1,7 +1,7 @@
 # Enter Space fork coverage include list — GENERATED, do not edit.
 # Regenerate after every upstream merge: bin/es-fork-coverage.sh --regen
 # base v1.76.0 e982ff36668f5130d94b4f70409babb3d964df42
-# head 055d90ab5621095eb4ebe0a97782c7d7e65dece9
+# head 67c5d2b67cee36a3a36d25fe53b19b342fc0f730
 # <file> <from>-<to> <func> | <file> * (fork-added, whole file)
 backend/archive/archive.go 656-665 (*Fs).OpenRangeWriter
 backend/azurefiles/azurefiles.go 1000-1010 (*Fs).OpenRangeWriter
@@ -69,6 +69,7 @@ cmd/serve/nfs/server.go 34-62 NewServer
 cmd/serve/nfs/server.go 71-77 (*Server).Shutdown
 cmd/serve/webdav/webdav.go 269-346 newWebDAV
 cmd/serve/webdav/webdav.go 658-705 (Handle).DeadProps
+# skipped es/earlygc/earlygc.go: in a module of its own
 fs/accounting/stats.go 120-170 (*StatsInfo).RemoteStats
 fs/accounting/stats.go 736-766 (*StatsInfo).ResetCounters
 fs/accounting/stats.go 769-778 (*StatsInfo).ResetErrors
@@ -93,20 +94,20 @@ lib/oauthutil/enterspace_mobile.go *
 lib/scryptcache/scrypt.go *
 lib/scryptcache/sealed.go *
 # skipped librclone/gomobile/cpu_ios_stub.go: build constraints exclude this host
-librclone/gomobile/gomobile.go 32-34 Initialize
-librclone/gomobile/gomobile.go 38-40 Finalize
-librclone/gomobile/gomobile.go 57-63 RPC
-librclone/gomobile/gomobile.go 69-100 StartVFSBridge
-librclone/gomobile/gomobile.go 107-115 VFSBridgeSecret
-librclone/gomobile/gomobile.go 126-138 RemoveVFSBridgeRemote
-librclone/gomobile/gomobile.go 149-161 RefreshVFSBridgeRemote
-librclone/gomobile/gomobile.go 166-174 VFSBridgeGeneration
-librclone/gomobile/gomobile.go 181-195 VFSBridgeUploadStatus
-librclone/gomobile/gomobile.go 203-219 RescueVFSBridgePendingUploads
-librclone/gomobile/gomobile.go 227-236 SetVFSBridgeWriteThrough
-librclone/gomobile/gomobile.go 244-253 SetVFSBridgeInPlaceEdits
-librclone/gomobile/gomobile.go 258-266 SetVFSBridgeConfirmUploads
-librclone/gomobile/gomobile.go 270-278 StopVFSBridge
+librclone/gomobile/gomobile.go 35-37 Initialize
+librclone/gomobile/gomobile.go 41-43 Finalize
+librclone/gomobile/gomobile.go 60-66 RPC
+librclone/gomobile/gomobile.go 72-103 StartVFSBridge
+librclone/gomobile/gomobile.go 110-118 VFSBridgeSecret
+librclone/gomobile/gomobile.go 129-141 RemoveVFSBridgeRemote
+librclone/gomobile/gomobile.go 152-164 RefreshVFSBridgeRemote
+librclone/gomobile/gomobile.go 169-177 VFSBridgeGeneration
+librclone/gomobile/gomobile.go 184-198 VFSBridgeUploadStatus
+librclone/gomobile/gomobile.go 206-222 RescueVFSBridgePendingUploads
+librclone/gomobile/gomobile.go 230-239 SetVFSBridgeWriteThrough
+librclone/gomobile/gomobile.go 247-256 SetVFSBridgeInPlaceEdits
+librclone/gomobile/gomobile.go 261-269 SetVFSBridgeConfirmUploads
+librclone/gomobile/gomobile.go 273-281 StopVFSBridge
 librclone/vfsbridge/auth.go *
 librclone/vfsbridge/durability.go *
 librclone/vfsbridge/handles.go *
