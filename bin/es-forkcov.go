@@ -11,7 +11,8 @@
 // is counted whole; a file the fork MODIFIED is counted only inside the
 // functions its hunks touch. Test files, files whose build constraints don't
 // match this host (e.g. icloud_other.go on darwin) and bin/ itself are left
-// out. Regenerate it after every upstream merge (bin/es-fork-coverage.sh
+// out, as are files changed only by commits cherry-picked from upstream (they
+// carry git's "(cherry picked from commit" trailer). Regenerate it after every upstream merge (bin/es-fork-coverage.sh
 // --regen), and commit the result.
 //
 //	go run bin/es-forkcov.go report -profile cover.out [-include list] [-module M] [-target name] [-json]
@@ -73,6 +74,20 @@ func git(args ...string) string {
 }
 
 var hunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
+
+// onlyCherryPicks reports whether every commit since base that touched file is
+// a cherry-pick, as marked by `git cherry-pick -x`. The fork only cherry-picks
+// from upstream, so such a file holds no change of the fork's own.
+func onlyCherryPicks(base, file string) bool {
+	log := git("log", "--no-merges", "--format=%x00%B", base+"..HEAD", "--", file)
+	commits := strings.Split(log, "\x00")[1:]
+	for _, body := range commits {
+		if !strings.Contains(body, "(cherry picked from commit ") {
+			return false
+		}
+	}
+	return len(commits) > 0
+}
 
 // changedLines returns the new-side line numbers a diff touches. A pure
 // deletion marks the line it happened at, so the enclosing function counts.
@@ -141,6 +156,10 @@ func gen(args []string) {
 		}
 		status, file := f[0], f[1]
 		if status == "D" || strings.HasSuffix(file, "_test.go") || strings.HasPrefix(file, "bin/") {
+			continue
+		}
+		if onlyCherryPicks(*base, file) {
+			entries = append(entries, entry{file: file, note: "changed only by upstream cherry-picks"})
 			continue
 		}
 		ok, err := build.Default.MatchFile(filepath.Dir(file), filepath.Base(file))
