@@ -146,11 +146,12 @@ func NewFs(ctx context.Context, name, root string, m configmap.Mapper) (fs.Fs, e
 		}
 	}
 
-	maybeRootDir, err := filen.FindDirectory(ctx, root)
+	session := newAccount(filen)
+	maybeRootDir, err := session.FindDirectory(ctx, root)
 	if errors.Is(err, fs.ErrorIsFile) { // FsIsFile special case
 		var err2 error
 		root = pathModule.Dir(root)
-		maybeRootDir, err2 = filen.FindDirectory(ctx, root)
+		maybeRootDir, err2 = session.FindDirectory(ctx, root)
 		if err2 != nil {
 			return nil, err2
 		}
@@ -161,7 +162,7 @@ func NewFs(ctx context.Context, name, root string, m configmap.Mapper) (fs.Fs, e
 	fileSystem := &Fs{
 		name:        name,
 		root:        Directory{},
-		filen:       filen,
+		filen:       session,
 		Enc:         opt.Encoder,
 		concurrency: opt.UploadConcurrency,
 		pacer:       fs.NewPacer(ctx, pacer.NewDefault(pacer.MinSleep(minSleep), pacer.MaxSleep(maxSleep), pacer.DecayConstant(decayConstant))),
@@ -210,7 +211,7 @@ const (
 type Fs struct {
 	name        string
 	root        Directory
-	filen       *sdk.Filen
+	filen       *account
 	Enc         encoder.MultiEncoder
 	features    *fs.Features
 	concurrency int
@@ -534,7 +535,7 @@ func (f *Fs) OpenChunkWriter(ctx context.Context, remote string, src fs.ObjectIn
 	fu := f.filen.NewFileUpload(incompleteFile)
 	return info, &chunkWriter{
 		FileUpload:      *fu,
-		filen:           f.filen,
+		filen:           f.filen.Filen,
 		pacer:           f.pacer,
 		chunkSize:       chunkSize,
 		bucketAndRegion: make(chan client.V3UploadResponse, 1),
