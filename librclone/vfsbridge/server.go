@@ -31,11 +31,13 @@ import (
 // Server manages a TCP server bridging JSON requests to rclone VFS.
 type Server struct {
 	listener net.Listener
-	vfses    map[string]*vfs.VFS
-	mu       sync.RWMutex
-	closed   atomic.Bool
-	inodes   *InodeTable
-	handles  *HandleTable
+	// secret is what a connection must prove it holds; see auth.go.
+	secret  []byte
+	vfses   map[string]*vfs.VFS
+	mu      sync.RWMutex
+	closed  atomic.Bool
+	inodes  *InodeTable
+	handles *HandleTable
 	// generation counts changes to the set of exposed remotes. Every response
 	// carries it so the FSKit side can use it as the root's directory verifier
 	// and notice a remote appearing or disappearing without polling for it.
@@ -78,6 +80,7 @@ const (
 // NewServer creates a new VFS bridge server.
 func NewServer() *Server {
 	s := &Server{
+		secret:        newSecret(),
 		vfses:         make(map[string]*vfs.VFS),
 		inodes:        NewInodeTable(),
 		handles:       NewHandleTable(),
@@ -582,6 +585,12 @@ func (s *Server) acceptLoop() {
 
 func (s *Server) handleConnection(conn net.Conn) {
 	defer conn.Close()
+	if err := s.authenticate(conn); err != nil {
+		if !s.closed.Load() {
+			fs.Logf(nil, "VFS bridge: refused connection from %s: %v", conn.RemoteAddr(), err)
+		}
+		return
+	}
 	fs.Infof(nil, "VFS bridge: new connection from %s", conn.RemoteAddr())
 
 	for {

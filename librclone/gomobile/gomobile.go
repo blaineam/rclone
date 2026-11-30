@@ -99,6 +99,21 @@ func StartVFSBridge(remoteName string, port int) string {
 	return bridgeServer.ListenAddr()
 }
 
+// VFSBridgeSecret returns the secret a client must prove it holds before the
+// running bridge serves it anything, hex encoded, or "" when no bridge is
+// running. It changes every time the bridge starts. Publish it only where the
+// filesystem module alone can read it, and never log it.
+// Exported as RcloneVFSBridgeSecret
+func VFSBridgeSecret() string {
+	bridgeMu.Lock()
+	defer bridgeMu.Unlock()
+
+	if bridgeServer == nil {
+		return ""
+	}
+	return bridgeServer.Secret()
+}
+
 // RemoveVFSBridgeRemote withdraws one remote from the running bridge, leaving
 // every other remote's VFS and cache untouched. Returns "" on success, or
 // "error: message" on failure. Removing a remote that is not exposed, or

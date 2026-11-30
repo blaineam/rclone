@@ -620,12 +620,15 @@ func startBridge(t *testing.T) (*Server, string) {
 }
 
 func TestTCPRoundTripAndBadFrames(t *testing.T) {
-	_, addr := startBridge(t)
+	srv, addr := startBridge(t)
 	c, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
+	if err := clientHandshake(c, srv.Secret()); err != nil {
+		t.Fatal(err)
+	}
 
 	// Undecodable and empty frames are skipped without a reply; the
 	// connection keeps serving the next valid one.
@@ -649,12 +652,15 @@ func TestTCPRoundTripAndBadFrames(t *testing.T) {
 
 // An oversized length prefix drops the connection rather than allocating it.
 func TestTCPOversizedFrameClosesConnection(t *testing.T) {
-	_, addr := startBridge(t)
+	srv, addr := startBridge(t)
 	c, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
+	if err := clientHandshake(c, srv.Secret()); err != nil {
+		t.Fatal(err)
+	}
 	var lenBuf [4]byte
 	binary.BigEndian.PutUint32(lenBuf[:], 64*1024*1024+1)
 	if _, err := c.Write(lenBuf[:]); err != nil {
@@ -719,6 +725,9 @@ func TestStopIsIdempotentAndRefusesConnections(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = c.Close() }()
+	if err := clientHandshake(c, s.Secret()); err != nil {
+		t.Fatal(err)
+	}
 	sendFrame(t, c, []byte(`{"id":1,"op":"mount"}`))
 	recvResponse(t, c)
 

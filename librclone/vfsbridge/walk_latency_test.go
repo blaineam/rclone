@@ -60,12 +60,15 @@ type tcpClient struct {
 	rtts      []time.Duration
 }
 
-func dialClient(t *testing.T, addr string, nodelay, twoWrites bool) *tcpClient {
+func dialClient(t *testing.T, addr, secret string, nodelay, twoWrites bool) *tcpClient {
 	c, err := net.Dial("tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c.(*net.TCPConn).SetNoDelay(nodelay)
+	if err := clientHandshake(c, secret); err != nil {
+		t.Fatal(err)
+	}
 	return &tcpClient{c: c, nextID: 1, twoWrites: twoWrites}
 }
 
@@ -138,7 +141,7 @@ func TestWalkLatencyOverTCP(t *testing.T) {
 	rootA := remoteRootID(t, s, "rem_a")
 
 	// In-process handler cost on a warm tree.
-	c0 := dialClient(t, addr, true, false)
+	c0 := dialClient(t, addr, s.Secret(), true, false)
 	c0.walk(t, rootA) // warm the VFS dir cache
 	t.Logf("cold walk over tcp (nodelay, 1 write): %d ops, total %v", len(c0.rtts), sum(c0.rtts))
 
@@ -151,7 +154,7 @@ func TestWalkLatencyOverTCP(t *testing.T) {
 		{"nodelay, two writes", true, true},
 		{"nodelay, one write", true, false},
 	} {
-		c := dialClient(t, addr, cfg.nodelay, cfg.twoWr)
+		c := dialClient(t, addr, s.Secret(), cfg.nodelay, cfg.twoWr)
 		t0 := time.Now()
 		n := c.walk(t, rootA)
 		t.Logf("%-38s files=%d ops=%d total=%v mean/op=%v", cfg.name, n, len(c.rtts), time.Since(t0), sum(c.rtts)/time.Duration(len(c.rtts)))
