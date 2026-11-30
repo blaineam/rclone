@@ -1,7 +1,7 @@
 # Enter Space fork coverage include list — GENERATED, do not edit.
 # Regenerate after every upstream merge: bin/es-fork-coverage.sh --regen
 # base v1.76.0 e982ff36668f5130d94b4f70409babb3d964df42
-# head 8ab88f14b549322bce41e5493e77b9109500df24
+# head 055d90ab5621095eb4ebe0a97782c7d7e65dece9
 # <file> <from>-<to> <func> | <file> * (fork-added, whole file)
 backend/archive/archive.go 656-665 (*Fs).OpenRangeWriter
 backend/azurefiles/azurefiles.go 1000-1010 (*Fs).OpenRangeWriter
@@ -13,7 +13,9 @@ backend/crypt/cipher.go 232-256 (*Cipher).Key
 backend/drime/drime.go 290-315 (*Fs).readMetaDataForPath
 backend/drime/drime.go 464-476 (*Fs).FindLeaf
 backend/dropbox/dropbox.go 1465-1562 (*Fs).PublicLink
-backend/filen/filen.go 110-186 NewFs
+backend/filen/filen.go 110-187 NewFs
+backend/filen/filen.go 499-546 (*Fs).OpenChunkWriter
+backend/filen/lowmem.go *
 backend/filen/session.go *
 backend/hasher/hasher.go 310-323 (*Fs).OpenRangeWriter
 backend/hasher/hasher.go 333-339 (*rangeWriter).Close

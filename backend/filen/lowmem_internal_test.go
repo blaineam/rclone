@@ -17,6 +17,8 @@ import (
 	"github.com/FilenCloudDienste/filen-sdk-go/filen/crypto"
 	"github.com/FilenCloudDienste/filen-sdk-go/filen/types"
 	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/fs/config/configmap"
+	"github.com/rclone/rclone/fs/config/obscure"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/zeebo/blake3"
@@ -341,4 +343,28 @@ func TestLowMemReadersTakeTurns(t *testing.T) {
 	assert.Len(t, chunkSlot, 1, "going ahead without the slot leaves it with its holder")
 	require.NoError(t, stalled.Close())
 	assert.Empty(t, chunkSlot)
+}
+
+// A process which may not sign in opens a storage from the saved session, with
+// the low memory paths, and no request is needed to open its top folder.
+func TestNewFsFromASavedSession(t *testing.T) {
+	useTempCache(t, "device secret")
+	t.Setenv(savedSessionsOnlyEnv, "true")
+	config := configmap.Simple{
+		"email":    "user@example.com",
+		"password": obscure.MustObscure("password"),
+		"api_key":  obscure.MustObscure("api-key"),
+	}
+	_, err := NewFs(context.Background(), "remote", "", config)
+	require.ErrorIs(t, err, errNoSavedSession)
+
+	require.NoError(t, saveSession(sessionID("user@example.com", "password", "api-key"), testAccount(t, 2)))
+	opened, err := NewFs(context.Background(), "remote", "", config)
+	require.NoError(t, err)
+	session := opened.(*Fs).filen
+	assert.True(t, session.lowMem)
+	assert.Equal(t, crypto.FileEncryptionVersion(2), session.FileEncryptionVersion)
+
+	t.Setenv(savedSessionsOnlyEnv, "")
+	assert.False(t, newAccount(session.Filen).lowMem)
 }
