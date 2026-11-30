@@ -75,13 +75,19 @@ func git(args ...string) string {
 
 var hunkRe = regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@`)
 
-// onlyCherryPicks reports whether every commit since base that touched file is
-// a cherry-pick, as marked by `git cherry-pick -x`. The fork only cherry-picks
-// from upstream, so such a file holds no change of the fork's own.
+// onlyCherryPicks reports whether everything that sets file apart from base
+// came from commits marked by `git cherry-pick -x`. The fork only cherry-picks
+// from upstream, so such a file holds no change of the fork's own. It walks
+// the fork's history newest first, back to where the file last matched base.
 func onlyCherryPicks(base, file string) bool {
-	log := git("log", "--no-merges", "--format=%x00%B", base+"..HEAD", "--", file)
+	want := git("rev-parse", base+":"+file)
+	log := git("log", "--first-parent", "--format=%x00%H%n%B", base+"..HEAD", "--", file)
 	commits := strings.Split(log, "\x00")[1:]
-	for _, body := range commits {
+	for _, c := range commits {
+		sha, body, _ := strings.Cut(c, "\n")
+		if git("rev-parse", sha+":"+file) == want {
+			return true
+		}
 		if !strings.Contains(body, "(cherry picked from commit ") {
 			return false
 		}
@@ -158,7 +164,7 @@ func gen(args []string) {
 		if status == "D" || strings.HasSuffix(file, "_test.go") || strings.HasPrefix(file, "bin/") {
 			continue
 		}
-		if onlyCherryPicks(*base, file) {
+		if status == "M" && onlyCherryPicks(*base, file) {
 			entries = append(entries, entry{file: file, note: "changed only by upstream cherry-picks"})
 			continue
 		}
