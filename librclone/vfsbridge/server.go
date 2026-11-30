@@ -717,6 +717,7 @@ type DirEntry struct {
 // POSIX error codes for darwin
 const (
 	cEPERM     int32 = 1
+	cESTALE    int32 = 70 // darwin's value, as the filesystem module reads it
 	cENOENT    int32 = 2
 	cEIO       int32 = 5
 	cEEXIST    int32 = 17
@@ -809,7 +810,34 @@ func (s *Server) handleRequest(req *Request) *Response {
 	return resp
 }
 
+// namesForeignID reports whether req refers to an item by an id this server
+// cannot have issued: one the caller kept from an earlier server. Every request
+// argument that carries an item id is listed here.
+func (s *Server) namesForeignID(req *Request) bool {
+	var ids struct {
+		ItemID   uint64 `json:"itemId"`
+		DirID    uint64 `json:"dirId"`
+		SrcDirID uint64 `json:"srcDirId"`
+		DstDirID uint64 `json:"dstDirId"`
+	}
+	// Arguments that do not decode are left for the operation to refuse.
+	if len(req.Args) == 0 || json.Unmarshal(req.Args, &ids) != nil {
+		return false
+	}
+	for _, id := range []uint64{ids.ItemID, ids.DirID, ids.SrcDirID, ids.DstDirID} {
+		if s.inodes.Foreign(id) {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *Server) dispatch(req *Request) *Response {
+	// Refused before any operation runs, so nothing has happened and the
+	// caller may look the item up again and retry.
+	if s.namesForeignID(req) {
+		return errorResp(req.ID, cESTALE)
+	}
 	switch req.Op {
 	case "getResourceIdentifier":
 		return okResp(req.ID, map[string]string{

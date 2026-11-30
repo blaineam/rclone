@@ -1,6 +1,8 @@
 package vfsbridge
 
 import (
+	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"strings"
 	"sync"
@@ -16,7 +18,12 @@ const RootInodeID = uint64(2)
 
 // InodeTable manages the mapping between inode IDs and VFS nodes.
 type InodeTable struct {
-	mu       sync.RWMutex
+	mu sync.RWMutex
+	// epoch is the high half of every id this table issues. It is picked at
+	// random per table, because the filesystem module and the kernel keep ids
+	// across a restart of the host app: an id from an earlier table must never
+	// name anything in this one. See Foreign.
+	epoch    uint64
 	nextID   atomic.Uint64
 	idToNode map[uint64]vfs.Node
 	idToPath map[uint64]string
@@ -36,9 +43,32 @@ func NewInodeTable() *InodeTable {
 		pathToID: make(map[string]uint64),
 		stale:    make(map[uint64]bool),
 	}
-	// Start after reserved IDs
-	t.nextID.Store(RootInodeID + 1)
+	t.epoch = newEpoch()
+	// The low values of each epoch are skipped to match the reserved ids.
+	t.nextID.Store(t.epoch<<32 | (RootInodeID + 1))
 	return t
+}
+
+// epochBits keeps every id below 2^53, so that no JSON reader which holds
+// numbers as doubles can round one id into another. Two tables share an epoch
+// with a chance of one in two million.
+const epochBits = 21
+
+// newEpoch returns a random non-zero number of epochBits bits.
+func newEpoch() uint64 {
+	for {
+		var b [4]byte
+		_, _ = rand.Read(b[:]) // never fails; see newSecret
+		if e := uint64(binary.BigEndian.Uint32(b[:]) >> (32 - epochBits)); e != 0 {
+			return e
+		}
+	}
+}
+
+// Foreign reports whether id cannot have been issued by this table: it is
+// neither reserved nor in the table's epoch. Zero means "no id".
+func (t *InodeTable) Foreign(id uint64) bool {
+	return id > RootInodeID && id>>32 != t.epoch
 }
 
 // GetOrCreateRootInfo creates the root ItemInfo for the FSKit activate call.

@@ -196,7 +196,7 @@ func TestGetAttrAndSetAttr(t *testing.T) {
 	dirA := remoteRootID(t, s, "rem_a")
 	fileID := childID(t, s, dirA, "f.txt")
 
-	wantErr(t, s.handleRequest(req(t, 1, "getattr", map[string]any{"itemId": 424242})), cENOENT, "getattr unknown")
+	wantErr(t, s.handleRequest(req(t, 1, "getattr", map[string]any{"itemId": unusedID(s)})), cENOENT, "getattr unknown")
 	r := mustOK(t, s.handleRequest(req(t, 2, "getattr", map[string]any{"itemId": fileID})), "getattr file")
 	if info := r.Result.(ItemInfo); info.Size != 10 || info.IsDir || info.Mode != 0644 || info.ParentID != dirA {
 		t.Fatalf("getattr file = %+v", info)
@@ -207,7 +207,7 @@ func TestGetAttrAndSetAttr(t *testing.T) {
 	}
 
 	wantErr(t, s.handleRequest(req(t, 4, "setattr", map[string]any{"itemId": RootInodeID})), cEPERM, "setattr root")
-	wantErr(t, s.handleRequest(req(t, 5, "setattr", map[string]any{"itemId": 424242})), cENOENT, "setattr unknown")
+	wantErr(t, s.handleRequest(req(t, 5, "setattr", map[string]any{"itemId": unusedID(s)})), cENOENT, "setattr unknown")
 
 	mtime := time.Date(2020, 1, 2, 3, 4, 5, 0, time.UTC).Unix()
 	// Read the whole file first so the VFS cache holds all of it: see
@@ -270,7 +270,7 @@ func TestLookupErrors(t *testing.T) {
 	wantErr(t, s.handleRequest(req(t, 1, "lookup",
 		map[string]any{"dirId": RootInodeID, "name": "no_such_remote"})), cENOENT, "lookup unknown remote")
 	wantErr(t, s.handleRequest(req(t, 2, "lookup",
-		map[string]any{"dirId": 424242, "name": "x"})), cENOENT, "lookup in unknown dir")
+		map[string]any{"dirId": unusedID(s), "name": "x"})), cENOENT, "lookup in unknown dir")
 	wantErr(t, s.handleRequest(req(t, 3, "lookup",
 		map[string]any{"dirId": fileID, "name": "x"})), cENOTDIR, "lookup in a file")
 	wantErr(t, s.handleRequest(req(t, 4, "lookup",
@@ -289,7 +289,7 @@ func TestCreateErrorsAndSuccess(t *testing.T) {
 	}
 	wantErr(t, create(dirA, ".DS_Store", false), cEPERM, "create .DS_Store")
 	wantErr(t, create(RootInodeID, "newremote", true), cEPERM, "create in root")
-	wantErr(t, create(424242, "x", false), cENOENT, "create in unknown dir")
+	wantErr(t, create(unusedID(s), "x", false), cENOENT, "create in unknown dir")
 	wantErr(t, create(fileID, "x", false), cENOTDIR, "create in a file")
 
 	// A directory called .DS_Store is not Finder scratch.
@@ -322,7 +322,7 @@ func TestRemoveErrorsAndSuccess(t *testing.T) {
 	fileID := childID(t, s, dirA, "f.txt")
 
 	wantErr(t, s.handleRequest(req(t, 1, "remove", map[string]any{"itemId": RootInodeID})), cEPERM, "remove root")
-	wantErr(t, s.handleRequest(req(t, 2, "remove", map[string]any{"itemId": 424242})), cENOENT, "remove unknown")
+	wantErr(t, s.handleRequest(req(t, 2, "remove", map[string]any{"itemId": unusedID(s)})), cENOENT, "remove unknown")
 	wantErr(t, s.handleRequest(req(t, 3, "remove", map[string]any{"itemId": fullID})), cENOTEMPTY, "remove non-empty dir")
 
 	// Removing an item we hold open must not wait on our own handle.
@@ -355,8 +355,8 @@ func TestRenameErrorsAndSuccess(t *testing.T) {
 	}
 	wantErr(t, rename(RootInodeID, "rem_a", RootInodeID, "rem_z"), cEPERM, "rename a remote")
 	wantErr(t, rename(dirA, "f.txt", RootInodeID, "f.txt"), cEPERM, "rename into root")
-	wantErr(t, rename(424242, "f.txt", dirA, "g.txt"), cENOENT, "rename from unknown dir")
-	wantErr(t, rename(dirA, "f.txt", 424242, "g.txt"), cENOENT, "rename to unknown dir")
+	wantErr(t, rename(unusedID(s), "f.txt", dirA, "g.txt"), cENOENT, "rename from unknown dir")
+	wantErr(t, rename(dirA, "f.txt", unusedID(s), "g.txt"), cENOENT, "rename to unknown dir")
 	wantErr(t, rename(fileID, "x", dirA, "g.txt"), cENOTDIR, "rename from a file")
 	wantErr(t, rename(dirA, "f.txt", dirB, "f.txt"), cEXDEV, "rename across remotes")
 	wantErr(t, rename(dirA, "missing.txt", dirA, "g.txt"), cENOENT, "rename missing source")
@@ -380,7 +380,7 @@ func TestReadDirErrorsAndPrefetch(t *testing.T) {
 	dirA := remoteRootID(t, s, "rem_a")
 	fileID := childID(t, s, dirA, "f.txt")
 
-	wantErr(t, s.handleRequest(req(t, 1, "readdir", map[string]any{"dirId": 424242})), cENOENT, "readdir unknown")
+	wantErr(t, s.handleRequest(req(t, 1, "readdir", map[string]any{"dirId": unusedID(s)})), cENOENT, "readdir unknown")
 	wantErr(t, s.handleRequest(req(t, 2, "readdir", map[string]any{"dirId": fileID})), cENOTDIR, "readdir a file")
 
 	names := dirNames(t, s, dirA)
@@ -446,7 +446,7 @@ func TestOpenCloseReadWriteErrors(t *testing.T) {
 	// open
 	mustOK(t, s.handleRequest(req(t, 1, "open", map[string]any{"itemId": RootInodeID})), "open root")
 	mustOK(t, s.handleRequest(req(t, 2, "open", map[string]any{"itemId": dirA})), "open dir")
-	wantErr(t, s.handleRequest(req(t, 3, "open", map[string]any{"itemId": 424242})), cENOENT, "open unknown")
+	wantErr(t, s.handleRequest(req(t, 3, "open", map[string]any{"itemId": unusedID(s)})), cENOENT, "open unknown")
 
 	// close with nothing open is fine
 	mustOK(t, s.handleRequest(req(t, 4, "close", map[string]any{"itemId": fileID})), "close unopened")
@@ -457,7 +457,7 @@ func TestOpenCloseReadWriteErrors(t *testing.T) {
 
 	// read: unknown id, directory, then lazy open
 	wantErr(t, s.handleRequest(req(t, 6, "read",
-		map[string]any{"itemId": 424242, "offset": 0, "length": 4})), cENOENT, "read unknown")
+		map[string]any{"itemId": unusedID(s), "offset": 0, "length": 4})), cENOENT, "read unknown")
 	wantErr(t, s.handleRequest(req(t, 7, "read",
 		map[string]any{"itemId": dirA, "offset": 0, "length": 4})), cEISDIR, "read a directory")
 
@@ -516,7 +516,7 @@ func TestReclaimForgetsItem(t *testing.T) {
 	mustOK(t, s.handleRequest(req(t, 1, "reclaim", map[string]any{"itemId": fileID})), "reclaim")
 	wantErr(t, s.handleRequest(req(t, 2, "getattr", map[string]any{"itemId": fileID})), cENOENT, "getattr reclaimed")
 	// Reclaiming something unknown is harmless.
-	mustOK(t, s.handleRequest(req(t, 3, "reclaim", map[string]any{"itemId": 424242})), "reclaim unknown")
+	mustOK(t, s.handleRequest(req(t, 3, "reclaim", map[string]any{"itemId": unusedID(s)})), "reclaim unknown")
 }
 
 func TestMapVFSErr(t *testing.T) {
@@ -843,3 +843,6 @@ func TestPurgeSkipsUnreadableSubtree(t *testing.T) {
 		t.Fatalf("readable .DS_Store not purged: %v", err)
 	}
 }
+
+// unusedID is an id s could have issued and has not.
+func unusedID(s *Server) uint64 { return s.inodes.epoch<<32 | 424242 }
