@@ -6,6 +6,9 @@ import (
 	"fmt"
 	"sync"
 
+	// initialise ahead of the storage systems; see the package
+	_ "a.enterspace.invalid/earlygc"
+
 	"github.com/rclone/rclone/librclone/librclone"
 	"github.com/rclone/rclone/librclone/vfsbridge"
 

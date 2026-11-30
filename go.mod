@@ -277,6 +277,7 @@ require (
 )
 
 require (
+	a.enterspace.invalid/earlygc v0.0.0
 	github.com/IBM/go-sdk-core/v5 v5.25.1
 	github.com/Microsoft/go-winio v0.6.2 // indirect
 	github.com/ProtonMail/go-crypto v1.5.2
@@ -285,3 +286,5 @@ require (
 	golang.org/x/mobile v0.0.0-20261011034528-197770444867
 	golang.org/x/term v0.47.0
 )
+
+replace a.enterspace.invalid/earlygc => ./es/earlygc

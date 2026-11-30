@@ -229,7 +229,7 @@ func TestLowMemDownloads(t *testing.T) {
 				assert.True(t, bytes.Equal(content, got), "whole file")
 				require.NoError(t, reader.Close())
 				require.NoError(t, reader.Close())
-				assert.Empty(t, chunkSlot)
+				assert.Empty(t, requestSlot)
 
 				for _, span := range [][2]int64{{0, 1}, {size / 2, -1}, {chunk - 1, chunk + 1}, {size - 1, size + 100}} {
 					from, to := span[0], span[1]
@@ -247,7 +247,7 @@ func TestLowMemDownloads(t *testing.T) {
 					require.NoError(t, err, "%v", span)
 					assert.True(t, bytes.Equal(content[from:end], out.Bytes()), "%v", span)
 					require.NoError(t, part.Close())
-					assert.Empty(t, chunkSlot)
+					assert.Empty(t, requestSlot)
 				}
 			})
 		}
@@ -274,7 +274,7 @@ func TestLowMemDownloadFailures(t *testing.T) {
 		reader := f.filen.GetDownloadReaderWithOffset(ctx, file, 0, -1)
 		_, err := io.ReadAll(reader)
 		assert.Error(t, err, name)
-		assert.Empty(t, chunkSlot, "a failed read holds nothing: %s", name)
+		assert.Empty(t, requestSlot, "a failed read holds nothing: %s", name)
 		require.NoError(t, reader.Close(), name)
 	}
 	fake.reply = nil
@@ -287,11 +287,11 @@ func TestLowMemDownloadFailures(t *testing.T) {
 	assert.ErrorContains(t, reader.Close(), "hash mismatch")
 
 	cancelled, cancel := context.WithCancel(ctx)
-	chunkSlot <- struct{}{}
+	requestSlot <- struct{}{}
 	cancel()
 	_, err = f.filen.GetDownloadReaderWithOffset(cancelled, file, 0, -1).Read(make([]byte, 10))
 	assert.ErrorIs(t, err, context.Canceled)
-	<-chunkSlot
+	<-requestSlot
 }
 
 // Only one reader holds a chunk, and one which stalls does not stop the rest.
@@ -306,7 +306,7 @@ func TestLowMemReadersTakeTurns(t *testing.T) {
 	stalled := f.filen.GetDownloadReaderWithOffset(ctx, file, 0, -1)
 	_, err = stalled.Read(make([]byte, 10))
 	require.NoError(t, err)
-	assert.Len(t, chunkSlot, 1)
+	assert.Len(t, requestSlot, 1)
 
 	other := f.filen.GetDownloadReaderWithOffset(ctx, file, 0, -1)
 	done := make(chan []byte)
@@ -329,9 +329,9 @@ func TestLowMemReadersTakeTurns(t *testing.T) {
 	}
 	require.NoError(t, other.Close())
 
-	patience := chunkSlotPatience
-	chunkSlotPatience = 20 * time.Millisecond
-	defer func() { chunkSlotPatience = patience }()
+	patience := slotPatience
+	slotPatience = 20 * time.Millisecond
+	defer func() { slotPatience = patience }()
 	stalled = f.filen.GetDownloadReaderWithOffset(ctx, file, 0, -1)
 	_, err = stalled.Read(make([]byte, 10))
 	require.NoError(t, err)
@@ -340,9 +340,9 @@ func TestLowMemReadersTakeTurns(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, bytes.Equal(content, got))
 	require.NoError(t, other.Close())
-	assert.Len(t, chunkSlot, 1, "going ahead without the slot leaves it with its holder")
+	assert.Len(t, requestSlot, 1, "going ahead without the slot leaves it with its holder")
 	require.NoError(t, stalled.Close())
-	assert.Empty(t, chunkSlot)
+	assert.Empty(t, requestSlot)
 }
 
 // A process which may not sign in opens a storage from the saved session, with
@@ -367,4 +367,37 @@ func TestNewFsFromASavedSession(t *testing.T) {
 
 	t.Setenv(savedSessionsOnlyEnv, "")
 	assert.False(t, newAccount(session.Filen).lowMem)
+}
+
+// A listing waits its turn with the downloads, and gives the slot back.
+func TestLowMemListingsTakeTurns(t *testing.T) {
+	fake, f := newFakeFilen(t, 2)
+	fake.addFile(f.filen.BaseFolder.GetUUID(), "file-uuid", "file.bin", []byte("1"))
+
+	requestSlot <- struct{}{}
+	done := make(chan error)
+	go func() {
+		_, err := f.filen.FindFile(context.Background(), "file.bin")
+		done <- err
+	}()
+	select {
+	case <-done:
+		t.Fatal("a listing did not wait for the slot")
+	case <-time.After(100 * time.Millisecond):
+	}
+	<-requestSlot
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the listing did not go on")
+	}
+	assert.Empty(t, requestSlot)
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	requestSlot <- struct{}{}
+	defer func() { <-requestSlot }()
+	_, _, err := f.filen.ReadDirectory(cancelled, &f.filen.BaseFolder)
+	assert.ErrorIs(t, err, context.Canceled)
 }

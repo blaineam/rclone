@@ -10,11 +10,11 @@ package filen
 //     before the first entry is looked at;
 //   - downloading reads each 1 MiB chunk into a buffer which grows as it is
 //     read, leaving the smaller ones behind, and every download in progress
-//     does so at once.
+//     does so at once, as does every listing, each on a connection of its own.
 //
 // So such a process reads listings one entry at a time, keeps only what it was
-// asked for, and downloads through one buffer per reader, one chunk at a time
-// across all readers.
+// asked for, and downloads through one buffer per reader. Listings and chunks
+// are requested one at a time.
 
 import (
 	"context"
@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	sdk "github.com/FilenCloudDienste/filen-sdk-go/filen"
@@ -209,6 +210,11 @@ func (a *account) streamDirectory(ctx context.Context, directory types.Directory
 	if err != nil {
 		return err
 	}
+	release, err := takeSlot(ctx)
+	if err != nil {
+		return err
+	}
+	defer release()
 	response, err := a.lowMemDo(ctx, http.MethodPost, client.GatewayURL("/v3/dir/content"), strings.NewReader(string(body)))
 	if err != nil {
 		return err
@@ -396,31 +402,47 @@ func (a *account) ReadDirectory(ctx context.Context, directory types.DirectoryIn
 	return files, directories, nil
 }
 
-// chunkSlot lets one low memory reader at a time hold a chunk.
-var chunkSlot = make(chan struct{}, 1)
+// requestSlot lets a low memory process have one listing or chunk on the way
+// at a time, which also keeps it to few connections.
+var requestSlot = make(chan struct{}, 1)
 
-// chunkSlotPatience is how long a reader waits for the slot. A caller which
-// stops reading one file without closing it, to read another, must not stop for
-// good, so after this the reader goes ahead without it.
-var chunkSlotPatience = 20 * time.Second
+// slotPatience is how long a request waits for the slot. A caller which stops
+// reading one file without closing it, to start on something else, must not
+// stop for good, so after this the request goes ahead without it.
+var slotPatience = 20 * time.Second
+
+// takeSlot waits for requestSlot and returns the function which gives it back.
+// That does nothing when called again, or if the slot was not obtained in time.
+func takeSlot(ctx context.Context) (release func(), err error) {
+	timer := time.NewTimer(slotPatience)
+	defer timer.Stop()
+	select {
+	case requestSlot <- struct{}{}:
+		return sync.OnceFunc(func() { <-requestSlot }), nil
+	case <-timer.C:
+		return func() {}, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
 
 // encryptedChunkSize is the most a chunk of a version 2 or 3 file takes up.
 const encryptedChunkSize = crypto.NonceSize + sdk.ChunkSize + 16 // 16: the GCM tag
 
 // lowMemReader is the SDK's chunked reader with one buffer for its whole life.
 type lowMemReader struct {
-	ctx      context.Context
-	account  *account
-	file     *types.File
-	hasher   hash.Hash
-	buffer   []byte
-	chunk    []byte // what is left to hand over, inside buffer
-	holding  bool   // whether this reader has chunkSlot
-	offset   int64
-	read     int64
-	wanted   int64
-	closed   bool
-	checkSum bool
+	ctx         context.Context
+	account     *account
+	file        *types.File
+	hasher      hash.Hash
+	buffer      []byte
+	chunk       []byte // what is left to hand over, inside buffer
+	releaseSlot func() // gives back requestSlot, while this reader has it
+	offset      int64
+	read        int64
+	wanted      int64
+	closed      bool
+	checkSum    bool
 }
 
 func (a *account) newLowMemReader(ctx context.Context, file *types.File, offset, limit int64) *lowMemReader {
@@ -441,25 +463,21 @@ func (a *account) newLowMemReader(ctx context.Context, file *types.File, offset,
 }
 
 func (r *lowMemReader) acquire() error {
-	if r.holding {
+	if r.releaseSlot != nil {
 		return nil
 	}
-	timer := time.NewTimer(chunkSlotPatience)
-	defer timer.Stop()
-	select {
-	case chunkSlot <- struct{}{}:
-		r.holding = true
-	case <-timer.C:
-	case <-r.ctx.Done():
-		return r.ctx.Err()
+	release, err := takeSlot(r.ctx)
+	if err != nil {
+		return err
 	}
+	r.releaseSlot = release
 	return nil
 }
 
 func (r *lowMemReader) release() {
-	if r.holding {
-		<-chunkSlot
-		r.holding = false
+	if r.releaseSlot != nil {
+		r.releaseSlot()
+		r.releaseSlot = nil
 	}
 }
 
