@@ -289,3 +289,7 @@ require (
 )
 
 replace a.enterspace.invalid/earlygc => ./es/earlygc
+
+// cloudsoda/sddl is LGPL-3.0; go-smb2 uses it only for ACL calls rclone never makes.
+// Our own MIT stand-in keeps SMB file access and removes the LGPL code from the binary.
+replace github.com/cloudsoda/sddl => ./third_party/sddl-shim
